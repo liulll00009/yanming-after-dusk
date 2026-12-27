@@ -47,6 +47,7 @@ cmd = [
     "/target:winexe",
     "/platform:x64",
     "/optimize+",
+    "/codepage:65001",
     f"/win32icon:{ico_path}",
     f"/out:{exe_out}",
     "/reference:System.dll",

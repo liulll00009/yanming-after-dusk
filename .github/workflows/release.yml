@@ -1,0 +1,80 @@
+name: Build & Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach build artifacts to"
+        required: true
+        default: "v1.0.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify core game logic
+        run: node game/verify_all.cjs
+
+      - name: Build HTML and single-file Windows desktop executable
+        run: python desktop/build_exe.py
+
+      - name: Package release assets
+        shell: python
+        run: |
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import shutil
+
+          out = Path("outputs/雁鸣尸潮")
+          game = Path("game")
+          dist = Path("dist")
+          dist.mkdir(exist_ok=True)
+
+          shutil.copyfile(out / "雁鸣尸潮.exe", dist / "YanmingAfterDusk-Win64.exe")
+
+          with ZipFile(dist / "YanmingAfterDusk-Win64.zip", "w", ZIP_DEFLATED) as z:
+              z.write(out / "雁鸣尸潮.exe", "雁鸣尸潮.exe")
+              z.write(game / "README.txt", "游戏说明.txt")
+
+          with ZipFile(dist / "YanmingAfterDusk-Web.zip", "w", ZIP_DEFLATED) as z:
+              z.write(out / "雁鸣尸潮.html", "雁鸣尸潮.html")
+              z.write(game / "启动游戏.bat", "启动游戏.bat")
+              z.write(game / "README.txt", "游戏说明.txt")
+
+          for p in sorted(dist.iterdir()):
+              print(p.name, p.stat().st_size)
+
+      - name: Ensure Release exists and upload assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release view "$env:TAG" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create "$env:TAG" --title "$env:TAG — 雁鸣尸潮 Windows 独立桌面版 & 离线网页版" --generate-notes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          gh release upload "$env:TAG" --clobber `
+            "dist/YanmingAfterDusk-Win64.exe#雁鸣尸潮 Windows 单文件桌面版 (YanmingAfterDusk-Win64.exe)" `
+            "dist/YanmingAfterDusk-Win64.zip#雁鸣尸潮 Windows 桌面版压缩包 (含 雁鸣尸潮.exe 与 游戏说明.txt)" `
+            "dist/YanmingAfterDusk-Web.zip#雁鸣尸潮 离线网页版 (含 雁鸣尸潮.html 与 启动游戏.bat)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
