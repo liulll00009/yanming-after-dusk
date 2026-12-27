@@ -1,0 +1,12 @@
+# Build outputs & desktop SDK cache
+outputs/
+desktop/sdk/
+desktop/game.html.gz
+desktop/selftest.txt
+
+# Python & Node artifacts
+__pycache__/
+*.py[cod]
+*.tmp.*
+.DS_Store
+Thumbs.db
